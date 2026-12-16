@@ -345,7 +345,7 @@ const ExportModal: React.FC<ExportModalProps> = ({ tasks, subordinateTasks, temp
                    <tbody>
                       {layout === 'FLAT' ? (
                         filteredTasks.map(t => {
-                          const cpColor = getCompanyColor(t.company);
+                          const cpColor = getCompanyColor(t.companyColorSeed ?? t.company);
                           const isDone = t.status === TaskStatus.DONE;
                           const isWaiting = t.status === TaskStatus.WAITING_APPROVAL;
                           const isNotStarted = t.status === TaskStatus.NOT_STARTED;
@@ -396,7 +396,7 @@ const ExportModal: React.FC<ExportModalProps> = ({ tasks, subordinateTasks, temp
 
                       ) : (
                         (Object.entries(groupedTasks || {}) as [string, Task[]][]).map(([company, tks]) => {
-                          const cpColor = getCompanyColor(company);
+                          const cpColor = getCompanyColor(tks[0]?.companyColorSeed ?? company);
                           return (
                             <React.Fragment key={company}>
                               {tks.map((tk, idx) => {

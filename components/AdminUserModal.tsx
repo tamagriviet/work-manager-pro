@@ -235,7 +235,7 @@ const AdminUserModal: React.FC<AdminUserModalProps> = ({ currentUser, users, tas
                 </div>
                 <div className="space-y-3">
                   {employeeTasksOnDate.map(task => {
-                    const cpColor = getCompanyColor(task.company);
+                    const cpColor = getCompanyColor(task.companyColorSeed ?? task.company);
                     const statusLabel = STATUS_LABELS[task.status];
                     return (
                       <div key={task.id} className={`p-5 rounded-3xl border-l-4 bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 flex flex-col gap-2 border-l-${cpColor.badge.replace('bg-', '')}`}>

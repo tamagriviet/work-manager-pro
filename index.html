@@ -25,6 +25,19 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+    @keyframes team-task-highlight {
+      0%, 100% { box-shadow: 0 0 0 2px rgba(248, 113, 113, 0.35); }
+      50% { box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.65), 0 0 16px rgba(248, 113, 113, 0.45); }
+    }
+    .team-task-highlight {
+      animation: team-task-highlight 1.6s ease-in-out infinite;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .team-task-highlight {
+        animation: none;
+        box-shadow: 0 0 0 2px rgba(248, 113, 113, 0.65);
+      }
+    }
     img {
       display: inline-block !important;
     }

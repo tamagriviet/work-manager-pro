@@ -1,9 +1,16 @@
 
-import React, { useMemo } from 'react';
+import React from 'react';
 import { User, Task, TaskStatus, Language } from '../types';
 import { translations } from '../translations';
 
+export const TeamNotificationBadge = ({ count }: { count: number }) => count > 0 ? (
+  <span className="inline-flex min-w-5 h-5 shrink-0 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-none text-white" aria-label={count + ' thông báo đội ngũ chưa đọc'}>
+    {count}
+  </span>
+) : null;
+
 interface TeamSummaryProps {
+  notificationCounts?: ReadonlyMap<string, number>;
   subordinates: User[];
   tasks: Task[];
   language: Language;
@@ -13,7 +20,7 @@ interface TeamSummaryProps {
   currentUserId?: string;
 }
 
-const TeamSummary: React.FC<TeamSummaryProps> = ({ subordinates, tasks, language, onSelectUser, isDrillDownEnabled = false, onlineUserIds = [], currentUserId }) => {
+const TeamSummary: React.FC<TeamSummaryProps> = ({ subordinates, tasks, language, onSelectUser, isDrillDownEnabled = false, onlineUserIds = [], currentUserId, notificationCounts }) => {
   const t = translations[language] || translations.vi;
   const today = new Date().toISOString().split('T')[0];
 
@@ -40,6 +47,7 @@ const TeamSummary: React.FC<TeamSummaryProps> = ({ subordinates, tasks, language
             className={`group bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-6 rounded-[2.5rem] shadow-sm relative overflow-hidden transition-all ${isDrillDownEnabled ? 'cursor-pointer hover:shadow-xl hover:border-blue-500' : 'cursor-default'}`}
           >
             <div className="absolute top-0 right-0 p-5 z-10 flex items-center gap-1.5" title={isOnline ? 'Đang online' : 'Offline'}>
+              <TeamNotificationBadge count={notificationCounts?.get(user.id) ?? 0} />
               <div className="relative flex items-center justify-center">
                 {isOnline ? (
                   <>

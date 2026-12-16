@@ -15,9 +15,10 @@ interface TaskItemProps {
   onDepartmentChange?: (id: string, newDepartment?: string) => void;
   onDelete?: (id: string) => void;
   readOnly?: boolean;
+  highlighted?: boolean;
 }
 
-const TaskItem: React.FC<TaskItemProps> = ({ task, language = 'vi', onStatusChange, onContentChange, onDeadlineChange, onNotesChange, onDepartmentChange, onDelete, readOnly = false }) => {
+const TaskItem: React.FC<TaskItemProps> = ({ task, language = 'vi', onStatusChange, onContentChange, onDeadlineChange, onNotesChange, onDepartmentChange, onDelete, readOnly = false, highlighted = false }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [editContent, setEditContent] = useState(task.content);
   const [editDeadline, setEditDeadline] = useState(task.deadline || '');
@@ -85,16 +86,16 @@ const TaskItem: React.FC<TaskItemProps> = ({ task, language = 'vi', onStatusChan
   const createdAtDate = new Date(task.createdAt);
   const formattedDate = createdAtDate.toLocaleDateString(language, { day: '2-digit', month: '2-digit', year: 'numeric' });
   const formattedTime = createdAtDate.toLocaleTimeString(language, { hour: '2-digit', minute: '2-digit' });
-  const cpColor = getCompanyColor(task.company);
+  const cpColor = getCompanyColor(task.companyColorSeed ?? task.company);
   const isDone = task.status === TaskStatus.DONE;
   const isNotStarted = task.status === TaskStatus.NOT_STARTED;
 
   return (
     <div className={`w-full max-w-full box-border group p-4 sm:p-5 rounded-[1.2rem] md:rounded-[1.5rem] border-l-[6px] border-t border-r border-b transition-all flex flex-col items-start gap-3 sm:gap-4 overflow-hidden ${
-      isDone ? 'opacity-50 bg-slate-50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800' : 
+      isDone ? `${highlighted ? '' : 'opacity-50'} bg-slate-50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800` : 
       task.isPriority ? 'bg-rose-50/70 dark:bg-rose-950/20 border-rose-200 dark:border-rose-900 border-l-rose-500 shadow-rose-100/50 shadow-lg' : 
       `${cpColor.bg} dark:bg-slate-900/40 ${cpColor.border} dark:border-slate-800 border-l-${cpColor.badge.replace('bg-', '')}`
-    } ${!isDone && !readOnly && 'hover:shadow-lg hover:-translate-y-0.5'}`}>
+    } ${highlighted ? 'team-task-highlight' : ''} ${!isDone && !readOnly && 'hover:shadow-lg hover:-translate-y-0.5'}`}>
       
       <div className="w-full min-w-0">
         <div className="flex items-center gap-2 mb-3 flex-wrap">

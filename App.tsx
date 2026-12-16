@@ -8,9 +8,10 @@ import HistoryModal from './components/HistoryModal';
 import ExportModal from './components/ExportModal';
 import SettingsModal from './components/SettingsModal';
 import ManageCompaniesModal from './components/ManageCompaniesModal';
+import { getCompanyColorSeed, renameCompany } from './services/companyService';
 import AdminUserModal from './components/AdminUserModal';
 import AdminDashboard from './components/AdminDashboard';
-import TeamSummary from './components/TeamSummary';
+import TeamSummary, { TeamNotificationBadge } from './components/TeamSummary';
 import { Task, TaskStatus, AppState, User, UserRole, Language, Theme } from './types';
 import { loadStateSecure } from './services/storageService';
 import { translations } from './translations';
@@ -34,6 +35,7 @@ const App: React.FC = () => {
   });
   const [currentView, setCurrentView] = useState<'PERSONAL' | 'TEAM'>('PERSONAL');
   const [selectedTeamMember, setSelectedTeamMember] = useState<User | null>(null);
+  const [reviewedTeamTasks, setReviewedTeamTasks] = useState<Set<string>>(new Set());
   const [onlineUserIds, setOnlineUserIds] = useState<string[]>([]);
   
   const [showNotifications, setShowNotifications] = useState(false);
@@ -173,9 +175,11 @@ const App: React.FC = () => {
         return {
           ...p,
           users: updatedDb.users || [],
+          currentUser: updatedDb.users?.find((user: User) => user.id === p.currentUser.id) || p.currentUser,
           tasks: updatedDb.tasks || [],
           departments: updatedDb.departments || p.departments || [],
           templates: updatedDb.templates || [],
+          teamNotifications: updatedDb.teamNotifications || [],
           settings: updatedDb.settings || p.settings
         };
       });
@@ -314,8 +318,49 @@ const App: React.FC = () => {
 
   const isManagerOfSelected = useMemo(() => {
     if (!state || !selectedTeamMember) return false;
-    return selectedTeamMember.reportsTo === state.currentUser.id;
-  }, [state, selectedTeamMember]);
+    return directSubordinates.some(user => user.id === selectedTeamMember.id);
+  }, [state, selectedTeamMember, directSubordinates]);
+
+  const unreadTeamNotifications = useMemo(() => {
+    const employeeIds = new Set(directSubordinates.map(user => user.id));
+    const activeTaskIds = new Set(state?.tasks.filter(task => !task.deletedAt).map(task => task.id));
+    return (state?.teamNotifications || []).filter(notice =>
+      notice.recipientId === state?.currentUser.id &&
+      employeeIds.has(notice.employeeId) &&
+      activeTaskIds.has(notice.taskId)
+    );
+  }, [state, directSubordinates]);
+
+  const teamNotificationCounts = new Map<string, number>();
+  for (const notice of unreadTeamNotifications) {
+    teamNotificationCounts.set(notice.employeeId, (teamNotificationCounts.get(notice.employeeId) || 0) + 1);
+  }
+
+  const selectedTeamMemberId = currentView === 'TEAM' && isManagerOfSelected ? selectedTeamMember?.id : undefined;
+  const recipientId = state?.currentUser.id;
+
+  const acknowledgedTeamNotices = React.useRef(new Set<string>());
+  useEffect(() => {
+    acknowledgedTeamNotices.current.clear();
+    setReviewedTeamTasks(new Set());
+  }, [recipientId, selectedTeamMemberId]);
+
+  useEffect(() => {
+    if (!recipientId || !selectedTeamMemberId) return;
+    const notices = unreadTeamNotifications.filter(notice =>
+      notice.employeeId === selectedTeamMemberId && !acknowledgedTeamNotices.current.has(notice.id)
+    );
+    if (!notices.length) return;
+    const ids = notices.map(notice => notice.id);
+    ids.forEach(id => acknowledgedTeamNotices.current.add(id));
+    setReviewedTeamTasks(previous => new Set([...previous, ...notices.map(notice => notice.taskId)]));
+    dispatchAction({ type: 'READ_TEAM_NOTIFICATIONS', payload: { recipientId, ids } });
+  }, [recipientId, selectedTeamMemberId, unreadTeamNotifications]);
+
+  const highlightedTeamTaskIds = useMemo(() => new Set([
+    ...reviewedTeamTasks,
+    ...unreadTeamNotifications.filter(notice => notice.employeeId === selectedTeamMemberId).map(notice => notice.taskId)
+  ]), [reviewedTeamTasks, unreadTeamNotifications, selectedTeamMemberId]);
 
   const filteredTasks = useMemo(() => {
     if (!state) return [];
@@ -330,6 +375,7 @@ const App: React.FC = () => {
         tk.userId === selectedTeamMember.id && 
         !tk.deletedAt &&
         (
+          highlightedTeamTaskIds.has(tk.id) ||
           tk.createdAt.startsWith(today) || 
           (tk.status === TaskStatus.DONE && tk.updatedAt.startsWith(today)) ||
           tk.status === TaskStatus.NOT_STARTED ||
@@ -365,6 +411,10 @@ const App: React.FC = () => {
     });
 
     return mappedTasks.sort((a, b) => {
+      if (currentView === 'TEAM') {
+        const highlighted = Number(highlightedTeamTaskIds.has(b.id)) - Number(highlightedTeamTaskIds.has(a.id));
+        if (highlighted) return highlighted;
+      }
       // Ưu tiên cao nhất: Công việc gấp (isPriority) luôn lên đầu
       if (a.isPriority && !b.isPriority) return -1;
       if (!a.isPriority && b.isPriority) return 1;
@@ -390,7 +440,7 @@ const App: React.FC = () => {
 
       return timeB - timeA;
     });
-  }, [state, currentView, selectedTeamMember, isRootAdmin, isManagerOfSelected]);
+  }, [state, currentView, selectedTeamMember, isRootAdmin, isManagerOfSelected, highlightedTeamTaskIds]);
 
   const stats = useMemo(() => {
     if (!state) return { active: 0, doneToday: 0 };
@@ -429,6 +479,22 @@ const App: React.FC = () => {
       };
     });
     dispatchAction({ type: 'UPDATE_USER_COMPANIES', payload: { id: state?.currentUser?.id, companies: newCompanies } });
+  };
+
+  const handleRenameCompany = (oldName: string, newName: string) => {
+    if (!state) return;
+    setState(previous => {
+      if (!previous) return previous;
+      const renamed = renameCompany(previous.currentUser, previous.tasks, oldName, newName);
+      if (!renamed) return previous;
+      return {
+        ...previous,
+        currentUser: renamed.user,
+        users: previous.users.map(user => user.id === renamed.user.id ? renamed.user : user),
+        tasks: renamed.tasks
+      };
+    });
+    dispatchAction({ type: 'RENAME_COMPANY', payload: { userId: state.currentUser.id, oldName, newName } });
   };
 
   const handleUpdatePassword = (newPass: string) => {
@@ -529,7 +595,8 @@ const App: React.FC = () => {
               id: generateId(), 
               userId: state.currentUser.id, 
               content, 
-              company, 
+              company,
+              companyColorSeed: getCompanyColorSeed(state.currentUser, company),
               department,
               createdAt: new Date().toISOString(), 
               updatedAt: new Date().toISOString(), 
@@ -594,8 +661,11 @@ const App: React.FC = () => {
                     <span className="text-[9px] md:text-[10px] font-black uppercase text-blue-500 tracking-widest hidden sm:inline-block">{state.currentUser.fullName}</span>
                   </button>
                   {state.currentUser.role !== 'EMPLOYEE' && (
-                    <button onClick={() => { setCurrentView('TEAM'); setSelectedTeamMember(null); }} className={`flex flex-col items-start transition-all ${currentView === 'TEAM' ? 'opacity-100 md:scale-105' : 'opacity-30 hover:opacity-50'}`}>
-                      <h2 className="text-base md:text-2xl font-black text-slate-800 dark:text-white uppercase tracking-tight">{t.teamTasks}</h2>
+                    <button onClick={() => { setCurrentView('TEAM'); setSelectedTeamMember(null); }} className={`flex flex-col items-start transition-all ${currentView === 'TEAM' ? 'opacity-100 md:scale-105' : unreadTeamNotifications.length ? 'opacity-100' : 'opacity-30 hover:opacity-50'}`}>
+                      <div className="flex items-center gap-2">
+                        <h2 className="text-base md:text-2xl font-black text-slate-800 dark:text-white uppercase tracking-tight">{t.teamTasks}</h2>
+                        <TeamNotificationBadge count={unreadTeamNotifications.length} />
+                      </div>
                       <span className="text-[9px] md:text-[10px] font-black uppercase text-amber-500 tracking-widest hidden sm:inline-block">Team Monitor</span>
                     </button>
                   )}
@@ -675,6 +745,7 @@ const App: React.FC = () => {
                       tasks={state.tasks}
                       language={currentLanguage}
                       onSelectUser={setSelectedTeamMember}
+                      notificationCounts={teamNotificationCounts}
                       isDrillDownEnabled={true}
                       onlineUserIds={onlineUserIds}
                       currentUserId={state.currentUser.id}
@@ -719,7 +790,7 @@ const App: React.FC = () => {
                                 if (dateStr !== lastDateStr) {
                                   lastDateStr = dateStr;
                                   separator = (
-                                    <div key={`sep-${dateStr}`} className="w-full flex items-center my-4 md:my-6">
+                                    <div key={`sep-${task.id}`} className="w-full flex items-center my-4 md:my-6">
                                        <div className="flex-1 border-t-2 border-slate-300 dark:border-slate-700"></div>
                                        <div className="px-6 text-[10px] md:text-xs font-black text-slate-500 uppercase tracking-[0.2em] bg-slate-100 dark:bg-slate-900 rounded-full border-2 border-slate-200 dark:border-slate-800 py-1.5 md:py-2 mx-4 shadow-sm">
                                          {dateStr}
@@ -738,6 +809,7 @@ const App: React.FC = () => {
                                       task={task} 
                                       language={currentLanguage} 
                                       readOnly={currentView === 'TEAM'}
+                                      highlighted={currentView === 'TEAM' && highlightedTeamTaskIds.has(task.id)}
                                       onStatusChange={(id, status) => {
                                         const updatedAt = new Date().toISOString();
                                         const completedAt = status === TaskStatus.DONE ? updatedAt : undefined;
@@ -821,6 +893,7 @@ const App: React.FC = () => {
           <button 
             onClick={() => {
               setCurrentView('PERSONAL');
+              setSelectedTeamMember(null);
               setMobileViewMode('TASK_LIST');
             }} 
             className={`flex-1 flex flex-col items-center justify-center gap-1 transition-all ${mobileViewMode === 'TASK_LIST' && currentView === 'PERSONAL' ? 'text-blue-600' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'}`}
@@ -835,12 +908,14 @@ const App: React.FC = () => {
             <button 
               onClick={() => {
                 setCurrentView('TEAM');
+                setSelectedTeamMember(null);
                 setMobileViewMode('TASK_LIST');
               }} 
               className={`flex-1 flex flex-col items-center justify-center gap-1 transition-all ${mobileViewMode === 'TASK_LIST' && currentView === 'TEAM' ? 'text-amber-500' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'}`}
             >
-              <div className={`w-12 h-8 rounded-full flex items-center justify-center transition-all ${mobileViewMode === 'TASK_LIST' && currentView === 'TEAM' ? 'bg-amber-100 dark:bg-amber-900/30' : ''}`}>
+              <div className={`relative w-12 h-8 rounded-full flex items-center justify-center transition-all ${mobileViewMode === 'TASK_LIST' && currentView === 'TEAM' ? 'bg-amber-100 dark:bg-amber-900/30' : ''}`}>
                 <i className="fas fa-users text-lg"></i>
+                <span className="absolute -top-1 -right-2"><TeamNotificationBadge count={unreadTeamNotifications.length} /></span>
               </div>
               <span className="text-[10px] font-black uppercase tracking-widest">Đội ngũ</span>
             </button>
@@ -885,7 +960,7 @@ const App: React.FC = () => {
           onClose={() => setModals(m => ({...m, settings: false}))} 
         />
       )}
-      {modals.manageCompanies && <ManageCompaniesModal companies={state.currentUser.companies || []} language={currentLanguage} onAdd={c => updateCurrentUserCompanies([...(state.currentUser.companies || []), c])} onRename={(o, n) => updateCurrentUserCompanies((state.currentUser.companies || []).map(c => c === o ? n : c))} onDelete={c => updateCurrentUserCompanies((state.currentUser.companies || []).filter(x => x !== c))} onClose={() => setModals(m => ({...m, manageCompanies: false}))} />}
+      {modals.manageCompanies && <ManageCompaniesModal companies={state.currentUser.companies || []} language={currentLanguage} onAdd={c => updateCurrentUserCompanies([...(state.currentUser.companies || []), c])} onRename={handleRenameCompany} onDelete={c => updateCurrentUserCompanies((state.currentUser.companies || []).filter(x => x !== c))} onClose={() => setModals(m => ({...m, manageCompanies: false}))} />}
       {modals.history && <HistoryModal tasks={state.tasks.filter(t => !t.deletedAt && t.userId === state.currentUser.id)} onClose={() => setModals(m => ({...m, history: false}))} />}
       {modals.export && (() => {
         const targetUser = currentView === 'TEAM' && selectedTeamMember ? selectedTeamMember : state.currentUser;

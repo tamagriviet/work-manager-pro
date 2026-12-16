@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { Language, User, Department } from '../types';
 import { translations } from '../translations';
 import { getCompanyColor } from '../constants';
+import { getCompanyColorSeed } from '../services/companyService';
 import { playAddTaskSound } from '../services/soundService';
 import packageJson from '../package.json';
 import { DEFAULT_APP_LOGO } from '../defaultLogo';
@@ -30,7 +31,8 @@ const Sidebar: React.FC<SidebarProps> = ({
   currentUser, managerName, companies, departments = [], language, appLogo, onAddTask, onAddCompany, onOpenManageCompanies, onClearAll, onLogout, onOpenHistory, onOpenExport, onOpenSettings, onOpenManageUsers, onAddDepartment
 }) => {
   const [content, setContent] = useState('');
-  const [selectedCompany, setSelectedCompany] = useState(companies[0] || '');
+  const [selectedCompanyName, setSelectedCompany] = useState(companies[0] || '');
+  const selectedCompany = companies.includes(selectedCompanyName) ? selectedCompanyName : (companies[0] || '');
   const [department, setDepartment] = useState('');
   const [isPriority, setIsPriority] = useState(false);
   const [deadline, setDeadline] = useState('');
@@ -120,7 +122,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                     <p className="text-[10px] text-slate-400 italic text-center py-4 bg-slate-50 dark:bg-slate-900 w-full rounded-xl">Chưa có công ty...</p>
                   ) : (
                     companies.map(c => {
-                      const cpColor = getCompanyColor(c);
+                      const cpColor = getCompanyColor(getCompanyColorSeed(currentUser, c));
                       const isSelected = selectedCompany === c;
                       return (
                         <button

@@ -209,7 +209,7 @@ export const generateReportExcel = async ({
     tasks.forEach(t => {
       const row = worksheet.getRow(currentRowIdx);
       row.height = 32;
-      const cpColor = getExcelCompanyColor(t.company);
+      const cpColor = getExcelCompanyColor(t.companyColorSeed ?? t.company);
       const statusCfg = getStatusConfig(t);
 
       // Col 1: Công ty (Badge)
@@ -275,7 +275,7 @@ export const generateReportExcel = async ({
     entries.forEach(([company, tks]) => {
       const startRow = currentRowIdx;
       const endRow = startRow + tks.length - 1;
-      const cpColor = getExcelCompanyColor(company);
+      const cpColor = getExcelCompanyColor(tks[0]?.companyColorSeed ?? company);
 
       tks.forEach((tk, idx) => {
         const row = worksheet.getRow(currentRowIdx);

@@ -28,6 +28,7 @@ export interface User {
   department?: string; // Tên phòng ban (legacy)
   departmentId?: string; // ID của Sơ đồ/Phòng ban
   mustChangePassword?: boolean;
+  companyColorSeeds?: Record<string, string>;
   companies: string[]; // Mỗi user có danh sách công ty riêng
 }
 
@@ -36,6 +37,7 @@ export interface Task {
   userId: string; 
   content: string;
   company: string;
+  companyColorSeed?: string;
   department?: string; // BỘ PHẬN TƯƠNG TÁC
   createdAt: string; 
   updatedAt: string;
@@ -62,11 +64,19 @@ export interface ReportTemplate {
   };
 }
 
+export interface TeamNotification {
+  id: string;
+  recipientId: string;
+  employeeId: string;
+  taskId: string;
+}
+
 export interface AppState {
   currentUser: User;
   users: User[]; 
   tasks: Task[]; 
-  templates?: ReportTemplate[]; 
+  templates?: ReportTemplate[];
+  teamNotifications?: TeamNotification[]; 
   departments?: Department[]; // Danh sách các Sơ đồ phòng ban
   settings: {
     language: Language;
