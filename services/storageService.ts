@@ -1,62 +1,46 @@
-
-import { AppState, User } from '../types';
-
-const STORAGE_KEY = 'zentask_enterprise_db';
-const ADMIN_EMAIL = 'tam.agriviet@gmail.com';
-const ADMIN_PASS = '123456789';
-
-const createDefaultState = (): AppState => {
-  const admin: User = {
-    id: 'root-admin',
-    email: ADMIN_EMAIL,
-    password: ADMIN_PASS,
-    fullName: 'Tam Agriviet',
-    jobTitle: 'Hệ thống Quản trị',
-    role: 'ADMIN',
-    mustChangePassword: false,
-    companies: ["Agriviet"] // Công ty riêng của admin
-  };
-
-  return {
-    currentUser: admin,
-    users: [admin],
-    tasks: [],
-    settings: { language: 'vi', theme: 'light' }
-  };
-};
-
+import type { AppState } from '../types';
 import { getServerUrl } from './configService';
 
-export const loadStateSecure = async (email: string, password?: string): Promise<AppState> => {
-  const baseUrl = getServerUrl();
-  const response = await fetch(`${baseUrl}/api/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password })
-  });
+let sessionToken = '';
 
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(error.message || "Không thể kết nối đến Máy chủ (Vui lòng kiểm tra lại địa chỉ kết nối hoặc Mạng Internet).");
-  }
+export const getSessionHeaders = (): Record<string, string> =>
+  sessionToken ? { Authorization: 'Bearer ' + sessionToken } : {};
 
-  const { state } = await response.json();
-  
-  if (state) {
-    if (!state.users) state.users = [];
-    if (!state.tasks) state.tasks = [];
-    if (!state.departments) state.departments = [];
-    if (!state.templates) state.templates = [];
+export const endSession = () => {
+  const headers = getSessionHeaders();
+  sessionToken = '';
+  if (headers.Authorization) {
+    void fetch(getServerUrl() + '/api/logout', { method: 'POST', headers }).catch(() => {});
   }
-  
-  return state;
 };
 
-export const authenticateUser = async (credentials: { email: string; password: string }) => {
+export const loadStateSecure = async (email: string, password: string): Promise<AppState> => {
+  const baseUrl = getServerUrl();
+  let response: Response;
   try {
-    await loadStateSecure(credentials.email, credentials.password);
-    return { success: true };
-  } catch (e: any) {
-    return { success: false, message: e.message };
+    response = await fetch(baseUrl + '/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password, createSession: true })
+    });
+  } catch {
+    throw new Error('Không kết nối được máy chủ tại ' + baseUrl + '. Kiểm tra cấu hình máy chủ hoặc kết nối mạng.');
   }
+  const result = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(result?.message || 'Máy chủ từ chối đăng nhập (HTTP ' + response.status + ').');
+  }
+  if (!result?.state?.currentUser?.id) {
+    throw new Error('Máy chủ tại ' + baseUrl + ' trả về dữ liệu đăng nhập không hợp lệ.');
+  }
+
+  const { state, token } = result;
+  sessionToken = token || '';
+  return {
+    ...state,
+    users: state.users || [],
+    tasks: state.tasks || [],
+    departments: state.departments || [],
+    templates: state.templates || []
+  };
 };

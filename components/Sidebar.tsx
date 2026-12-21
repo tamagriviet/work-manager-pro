@@ -20,6 +20,7 @@ interface SidebarProps {
   onOpenManageCompanies: () => void;
   onClearAll: () => void;
   onLogout: () => void;
+  onOpenWorkflows: () => void;
   onOpenHistory: () => void;
   onOpenExport: () => void;
   onOpenSettings: () => void;
@@ -28,7 +29,7 @@ interface SidebarProps {
 }
 
 const Sidebar: React.FC<SidebarProps> = ({ 
-  currentUser, managerName, companies, departments = [], language, appLogo, onAddTask, onAddCompany, onOpenManageCompanies, onClearAll, onLogout, onOpenHistory, onOpenExport, onOpenSettings, onOpenManageUsers, onAddDepartment
+  currentUser, managerName, companies, departments = [], language, appLogo, onAddTask, onAddCompany, onOpenManageCompanies, onClearAll, onLogout, onOpenWorkflows, onOpenHistory, onOpenExport, onOpenSettings, onOpenManageUsers, onAddDepartment
 }) => {
   const [content, setContent] = useState('');
   const [selectedCompanyName, setSelectedCompany] = useState(companies[0] || '');
@@ -95,9 +96,15 @@ const Sidebar: React.FC<SidebarProps> = ({
         </div>
       </div>
 
+      {isRootAdmin && (
+            <button type="button" onClick={onOpenWorkflows} className="p-3 sm:p-4 rounded-2xl bg-sky-50 dark:bg-sky-900/20 text-sky-700 dark:text-sky-300 border border-sky-100 dark:border-sky-800 flex flex-col items-center justify-center gap-2 hover:scale-105 transition-all">
+              <i className="fas fa-diagram-project" />
+              <span className="text-[9px] font-black uppercase tracking-widest">Quy trình làm việc</span>
+            </button>
+      )}
       {!isRootAdmin ? (
         <>
-          <div className="grid grid-cols-2 gap-3 mb-8">
+          <div className="grid grid-cols-3 gap-2 sm:gap-3 mb-8">
             <button onClick={onOpenHistory} className="p-4 rounded-2xl bg-indigo-50 dark:bg-indigo-900/20 text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-800 flex flex-col items-center gap-2 hover:scale-105 transition-all">
               <i className="fas fa-chart-line"></i>
               <span className="text-[9px] font-black uppercase tracking-widest">{t.history}</span>
@@ -105,6 +112,10 @@ const Sidebar: React.FC<SidebarProps> = ({
             <button onClick={onOpenExport} className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-800 flex flex-col items-center gap-2 hover:scale-105 transition-all">
               <i className="fas fa-file-invoice"></i>
               <span className="text-[9px] font-black uppercase tracking-widest">{t.report}</span>
+            </button>
+            <button type="button" onClick={onOpenWorkflows} className="p-3 sm:p-4 rounded-2xl bg-sky-50 dark:bg-sky-900/20 text-sky-700 dark:text-sky-300 border border-sky-100 dark:border-sky-800 flex flex-col items-center justify-center gap-2 hover:scale-105 transition-all">
+              <i className="fas fa-diagram-project" />
+              <span className="text-[9px] font-black uppercase tracking-widest">Quy trình làm việc</span>
             </button>
           </div>
 

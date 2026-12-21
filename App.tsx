@@ -5,6 +5,7 @@ import TaskItem from './components/TaskItem';
 import Login from './components/Login';
 import Setup from './components/Setup';
 import HistoryModal from './components/HistoryModal';
+import WorkflowModal from './components/WorkflowModal';
 import ExportModal from './components/ExportModal';
 import SettingsModal from './components/SettingsModal';
 import ManageCompaniesModal from './components/ManageCompaniesModal';
@@ -12,8 +13,8 @@ import { getCompanyColorSeed, renameCompany } from './services/companyService';
 import AdminUserModal from './components/AdminUserModal';
 import AdminDashboard from './components/AdminDashboard';
 import TeamSummary, { TeamNotificationBadge } from './components/TeamSummary';
-import { Task, TaskStatus, AppState, User, UserRole, Language, Theme } from './types';
-import { loadStateSecure } from './services/storageService';
+import { canManageWorkflows, Task, TaskStatus, AppState, User, UserRole, Language, Theme } from './types';
+import { endSession, getSessionHeaders } from './services/storageService';
 import { translations } from './translations';
 import { initSocket, broadcastState, getSocket, dispatchAction } from './services/socketService';
 import { showNotification } from './services/notificationService';
@@ -22,9 +23,9 @@ import { isSoundEnabled, setSoundEnabled } from './services/soundService';
 const App: React.FC = () => {
   const [state, setState] = useState<AppState | null>(null);
   const isRemoteUpdateRef = React.useRef(false);
-  const [loading, setLoading] = useState(false);
   const [modals, setModals] = useState({
     history: false,
+    workflows: false,
     export: false,
     settings: false,
     manageCompanies: false,
@@ -132,22 +133,17 @@ const App: React.FC = () => {
     else root.classList.remove('dark');
   }, [currentTheme]);
 
-  const handleLogin = async (email: string, pass: string) => {
-    setLoading(true);
-    try {
-      const loaded = await loadStateSecure(email, pass);
-      if (loaded?.settings?.appLogo) {
-        localStorage.setItem('cached_app_logo', loaded.settings.appLogo);
-      }
-      setState(loaded);
-    } catch (e: any) { 
-      alert(e.message); 
+  const handleLogin = (loaded: AppState) => {
+    if (loaded.settings?.appLogo) {
+      localStorage.setItem('cached_app_logo', loaded.settings.appLogo);
     }
-    finally { setLoading(false); }
+    setState(loaded);
   };
 
 
   const handleLogout = () => {
+    endSession();
+    setModals(previous => ({ ...previous, workflows: false }));
     const socket = getSocket();
     if (socket) {
       socket.emit('user-logout');
@@ -172,10 +168,11 @@ const App: React.FC = () => {
       }
       setState(p => {
         if (!p) return p;
+        const updatedUser = updatedDb.users?.find((user: User) => user.id === p.currentUser.id);
         return {
           ...p,
           users: updatedDb.users || [],
-          currentUser: updatedDb.users?.find((user: User) => user.id === p.currentUser.id) || p.currentUser,
+          currentUser: updatedUser ? { ...p.currentUser, ...updatedUser } : p.currentUser,
           tasks: updatedDb.tasks || [],
           departments: updatedDb.departments || p.departments || [],
           templates: updatedDb.templates || [],
@@ -192,6 +189,8 @@ const App: React.FC = () => {
         if (p && p.currentUser && p.currentUser.id === userId) {
           alert('Tài khoản của bạn đã được đăng nhập từ một thiết bị khác. Bạn đã bị đăng xuất.');
           localStorage.removeItem('auto_login');
+          endSession();
+          setModals(previous => ({ ...previous, workflows: false }));
           return null;
         }
         return p;
@@ -209,7 +208,7 @@ const App: React.FC = () => {
     if (state && state.currentUser) {
       const socket = initSocket();
       const sendLogin = () => {
-        socket.emit('user-login', state.currentUser.id);
+        socket.emit('user-login', state.currentUser.id, getSessionHeaders().Authorization?.slice(7));
       };
       sendLogin();
       socket.on('connect', sendLogin);
@@ -539,8 +538,14 @@ const App: React.FC = () => {
 
   const hasNoCompanies = !state.currentUser.companies || state.currentUser.companies.length === 0;
   
+  const openWorkflows = () => setModals(previous => ({ ...previous, workflows: true }));
+  const workflows = modals.workflows && (
+    <WorkflowModal canEdit={canManageWorkflows(state.currentUser.role)} onClose={() => setModals(previous => ({ ...previous, workflows: false }))} />
+  );
+
   if (!isRootAdmin && hasNoCompanies) {
     return (
+      <>
       <Setup 
         initialFullName={state.currentUser.fullName}
         initialJobTitle={state.currentUser.jobTitle}
@@ -556,8 +561,11 @@ const App: React.FC = () => {
           });
           dispatchAction({ type: 'SETUP_USER', payload: { id: state?.currentUser?.id, fullName: f, jobTitle: j, companies: c } });
         }} 
-        onLogout={handleLogout} 
+        onLogout={handleLogout}
+        onOpenWorkflows={openWorkflows}
       />
+      {workflows}
+      </>
     );
   }
 
@@ -612,6 +620,7 @@ const App: React.FC = () => {
           onOpenManageCompanies={() => setModals(m => ({...m, manageCompanies: true}))}
           onClearAll={() => {}} 
           onLogout={handleLogout}
+          onOpenWorkflows={openWorkflows}
           onOpenHistory={() => setModals(m => ({...m, history: true}))}
           onOpenExport={() => setModals(m => ({...m, export: true}))}
           onOpenSettings={() => setModals(m => ({...m, settings: true}))}
@@ -649,6 +658,7 @@ const App: React.FC = () => {
               unreadCount={unreadCount}
               onAddUser={(deptId?: string) => setModals(m => ({...m, manageUsers: true, currentDepartmentId: deptId || null}))}
               onLogout={handleLogout}
+              onOpenWorkflows={openWorkflows}
               onSettings={() => setModals(m => ({...m, settings: true}))}
               onlineUserIds={onlineUserIds}
             />
@@ -961,6 +971,7 @@ const App: React.FC = () => {
         />
       )}
       {modals.manageCompanies && <ManageCompaniesModal companies={state.currentUser.companies || []} language={currentLanguage} onAdd={c => updateCurrentUserCompanies([...(state.currentUser.companies || []), c])} onRename={handleRenameCompany} onDelete={c => updateCurrentUserCompanies((state.currentUser.companies || []).filter(x => x !== c))} onClose={() => setModals(m => ({...m, manageCompanies: false}))} />}
+      {workflows}
       {modals.history && <HistoryModal tasks={state.tasks.filter(t => !t.deletedAt && t.userId === state.currentUser.id)} onClose={() => setModals(m => ({...m, history: false}))} />}
       {modals.export && (() => {
         const targetUser = currentView === 'TEAM' && selectedTeamMember ? selectedTeamMember : state.currentUser;

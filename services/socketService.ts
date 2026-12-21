@@ -1,6 +1,9 @@
 
 import { io, Socket } from 'socket.io-client';
 import { getServerUrl } from './configService';
+import { getSessionHeaders } from './storageService';
+
+const accountActions = new Set(['ADD_USER', 'UPDATE_USER', 'DELETE_USER', 'UPDATE_USER_PASSWORD']);
 
 let socket: Socket | null = null;
 
@@ -22,7 +25,7 @@ export const broadcastState = (state: any) => {
 
 export const dispatchAction = async (action: { type: string; payload: any }) => {
   // Gửi qua WebSocket để realtime
-  if (socket) {
+  if (socket && !accountActions.has(action.type)) {
     socket.emit('dispatch', action);
   }
   
@@ -32,7 +35,7 @@ export const dispatchAction = async (action: { type: string; payload: any }) => 
     const baseUrl = getServerUrl();
     await fetch(`${baseUrl}/api/dispatch`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...getSessionHeaders() },
       body: JSON.stringify(action)
     });
   } catch (e) {

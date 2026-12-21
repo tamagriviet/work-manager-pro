@@ -1,11 +1,12 @@
-import React, { useState, useEffect } from 'react';
-import { authenticateUser } from '../services/storageService';
+import React, { useState, useEffect, useRef } from 'react';
+import { loadStateSecure } from '../services/storageService';
+import type { AppState } from '../types';
 import packageJson from '../package.json';
 import { getServerUrl, setServerUrl } from '../services/configService';
 import { DEFAULT_APP_LOGO } from '../defaultLogo';
 
 interface LoginProps {
-  onLogin: (email: string, pass: string) => void;
+  onLogin: (state: AppState) => void;
 }
 
 const Login: React.FC<LoginProps> = ({ onLogin }) => {
@@ -15,6 +16,7 @@ const Login: React.FC<LoginProps> = ({ onLogin }) => {
   const [autostart, setAutostart] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const loginPending = useRef(false);
   const [appLogo, setAppLogo] = useState<string>(() => {
     return localStorage.getItem('cached_app_logo') || DEFAULT_APP_LOGO;
   });
@@ -85,30 +87,29 @@ const Login: React.FC<LoginProps> = ({ onLogin }) => {
   };
 
   const performLogin = async (loginEmail: string, loginPass: string, shouldRemember: boolean) => {
+    if (loginPending.current) return;
+    loginPending.current = true;
     setError('');
     setLoading(true);
 
     try {
-      const result = await authenticateUser({ email: loginEmail, password: loginPass });
-      if (result.success) {
-        if (shouldRemember) {
-          localStorage.setItem('saved_email', loginEmail);
-          localStorage.setItem('saved_password', loginPass);
-          localStorage.setItem('auto_login', 'true');
-        } else {
-          localStorage.removeItem('saved_email');
-          localStorage.removeItem('saved_password');
-          localStorage.removeItem('auto_login');
-        }
-        onLogin(loginEmail, loginPass);
+      const email = loginEmail.trim();
+      const state = await loadStateSecure(email, loginPass);
+      if (shouldRemember) {
+        localStorage.setItem('saved_email', email);
+        localStorage.setItem('saved_password', loginPass);
+        localStorage.setItem('auto_login', 'true');
       } else {
-        setError(result.message);
+        localStorage.removeItem('saved_email');
+        localStorage.removeItem('saved_password');
         localStorage.removeItem('auto_login');
       }
-    } catch (err: any) {
-      setError(err.message);
+      onLogin(state);
+    } catch (err) {
+      setError((err as Error).message);
       localStorage.removeItem('auto_login');
     } finally {
+      loginPending.current = false;
       setLoading(false);
     }
   };

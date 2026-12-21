@@ -101,3 +101,14 @@ declare global {
     };
   }
 }
+
+export const MAX_WORKFLOW_IMAGE_BYTES = 3 * 1024 * 1024;
+
+export interface Workflow {
+  id: string;
+  title: string;
+  updatedAt: string;
+}
+
+export const canManageWorkflows = (role: UserRole) =>
+  role === 'ADMIN' || role === 'DEPT_HEAD' || role === 'MANAGER';

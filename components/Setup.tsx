@@ -5,10 +5,11 @@ interface SetupProps {
   initialFullName: string;
   initialJobTitle: string;
   onComplete: (fullName: string, jobTitle: string, companies: string[]) => void;
+  onOpenWorkflows: () => void;
   onLogout: () => void;
 }
 
-const Setup: React.FC<SetupProps> = ({ initialFullName, initialJobTitle, onComplete, onLogout }) => {
+const Setup: React.FC<SetupProps> = ({ initialFullName, initialJobTitle, onComplete, onLogout, onOpenWorkflows }) => {
   const [companies, setCompanies] = useState<string[]>([]);
   const [companyInput, setCompanyInput] = useState('');
 
@@ -44,6 +45,7 @@ const Setup: React.FC<SetupProps> = ({ initialFullName, initialJobTitle, onCompl
           </button>
         </div>
 
+        <button type="button" onClick={onOpenWorkflows} className="mb-4 rounded-xl bg-sky-100 px-4 py-2 text-sm font-bold text-sky-800">Quy trình làm việc</button>
         <div className="space-y-4 md:space-y-6">
           <div className="bg-slate-50 p-4 md:p-6 rounded-2xl md:rounded-3xl border border-slate-100">
             <p className="text-slate-500 text-[10px] md:text-xs font-bold leading-relaxed mb-4 md:mb-6">

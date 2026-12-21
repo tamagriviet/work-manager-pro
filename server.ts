@@ -1,11 +1,12 @@
-import express from 'express';
+import express, { type Request } from 'express';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
 import path from 'path';
 import fs from 'fs';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { workflowRoutes, type StoredWorkflow } from './services/workflowRoutes';
 import { getCompanyColorSeed, renameCompany } from './services/companyService';
-import { TaskStatus, type Task, type TeamNotification, type User } from './types';
+import { canManageWorkflows, TaskStatus, type Task, type TeamNotification, type User } from './types';
 import cors from 'cors';
 import { MongoClient, Collection } from 'mongodb';
 
@@ -31,6 +32,7 @@ const initialData = {
 
 let dbCache: any = null;
 let mongoCollection: Collection | null = null;
+let workflowCollection: Collection<StoredWorkflow> | undefined;
 
 async function initDb() {
   if (process.env.MONGODB_URI) {
@@ -40,6 +42,7 @@ async function initDb() {
       await client.connect();
       const db = client.db('workmanager');
       mongoCollection = db.collection('state');
+      workflowCollection = db.collection<StoredWorkflow>('workflows');
       
       const remoteState = await mongoCollection.findOne({ _id: 'global-state' as any });
       if (remoteState && remoteState.data) {
@@ -89,7 +92,26 @@ async function startServer() {
     }
   });
 
+  const sessions = new Map<string, string>();
+  const userTokens = new Map<string, string>();
+  const revokeToken = (token: string) => {
+    const id = sessions.get(token);
+    if (!id) return;
+    sessions.delete(token);
+    if (userTokens.get(id) === token) userTokens.delete(id);
+  };
+  const getToken = (req: Request) => req.get('authorization')?.match(/^Bearer ([a-f0-9]{64})$/)?.[1] ?? '';
+  const findSessionUser = async (token: string, db?: any): Promise<User | undefined> => {
+    const id = sessions.get(token);
+    return id ? (db ?? await getDb()).users.find((user: User) => user.id === id) : undefined;
+  };
+  const publicState = (db: any) => ({
+    ...db,
+    users: db.users.map(({ password, ...user }: User) => user)
+  });
+
   app.use(cors());
+  app.use('/api/workflows', workflowRoutes(DB_FILE + '.workflows', workflowCollection, req => findSessionUser(getToken(req))));
   app.use(express.json());
 
   // --- API Routes ---
@@ -104,19 +126,36 @@ async function startServer() {
   });
 
   app.post('/api/login', async (req, res) => {
-    const { email, password } = req.body;
+    const { email, password, createSession } = req.body ?? {};
+    if (typeof email !== 'string' || typeof password !== 'string' || !password) {
+      return res.status(401).json({ success: false, message: 'Thông tin đăng nhập không chính xác' });
+    }
     const db = await getDb();
-    const user = db.users.find((u: any) => u.email === email && u.password === password);
+    const trimmedEmail = email.trim();
+    const exactUser = db.users.find((candidate: User) => candidate.email === trimmedEmail);
+    const matchingUsers = exactUser ? [exactUser] : db.users.filter((candidate: User) =>
+      typeof candidate.email === 'string' && candidate.email.trim().toLowerCase() === trimmedEmail.toLowerCase()
+    );
+    const user = matchingUsers.length === 1 && matchingUsers[0].password === password ? matchingUsers[0] : undefined;
     
     if (user) {
-      // Return state with current user
-      res.json({ 
-        success: true, 
-        state: { ...db, currentUser: user } 
-      });
+      let token: string | undefined;
+      if (createSession === true) {
+        const previous = userTokens.get(user.id);
+        if (previous) revokeToken(previous);
+        token = randomBytes(32).toString('hex');
+        sessions.set(token, user.id);
+        userTokens.set(user.id, token);
+      }
+      res.json({ success: true, token, state: { ...publicState(db), currentUser: user } });
     } else {
       res.status(401).json({ success: false, message: 'Thông tin đăng nhập không chính xác' });
     }
+  });
+
+  app.post('/api/logout', (req, res) => {
+    revokeToken(getToken(req));
+    res.sendStatus(204);
   });
 
   const onlineSockets = new Map<string, string>(); // socket.id -> userId
@@ -125,7 +164,7 @@ async function startServer() {
   app.get('/api/state', async (req, res) => {
     const db = await getDb();
     res.json({
-      ...db,
+      ...publicState(db),
       onlineUserIds: getOnlineUserIds()
     });
   });
@@ -149,9 +188,18 @@ async function startServer() {
   };
 
   let dispatchLock = Promise.resolve();
-  const dispatch = (action: { type: string; payload: any }) => {
+  const accountActions = new Set(['ADD_USER', 'UPDATE_USER', 'DELETE_USER', 'UPDATE_USER_PASSWORD']);
+  const dispatch = (action: { type: string; payload: any }, token = '') => {
     const pending = dispatchLock.then(async () => {
-      const db = structuredClone(await getDb());
+      const currentDb = await getDb();
+      if (accountActions.has(action.type)) {
+        const actor = await findSessionUser(token, currentDb);
+        const permitted = actor && (action.type === 'UPDATE_USER_PASSWORD'
+          ? actor.id === action.payload.id
+          : canManageWorkflows(actor.role));
+        if (!permitted) throw Object.assign(new Error('Forbidden'), { status: 403 });
+      }
+      const db = structuredClone(currentDb);
       switch (action.type) {
         case 'ADD_TASK': {
           const task = action.payload as Task;
@@ -236,7 +284,9 @@ async function startServer() {
           }
           break;
         case 'UPDATE_USER':
-          db.users = db.users.map((u: any) => u.id === action.payload.id ? action.payload : u);
+          db.users = db.users.map((u: User) => u.id === action.payload.id
+            ? { ...u, ...action.payload, password: action.payload.password || u.password }
+            : u);
           break;
         case 'DELETE_USER':
           db.users = db.users.filter((u: any) => u.id !== action.payload.id);
@@ -257,7 +307,7 @@ async function startServer() {
           break;
       }
       await saveDb(db);
-      io.emit('state-updated', db);
+      io.emit('state-updated', publicState(db));
       return db;
     });
     dispatchLock = pending.then(() => {}, () => {});
@@ -270,9 +320,10 @@ async function startServer() {
       return res.status(400).json({ success: false });
     }
     try {
-      const db = await dispatch(action);
-      res.json({ success: true, db: db ?? await getDb() });
+      const db = await dispatch(action, getToken(req));
+      res.json({ success: true, db: publicState(db ?? await getDb()) });
     } catch (err) {
+      if ((err as { status?: number }).status === 403) return res.status(403).json({ success: false });
       console.error('Dispatch error:', err);
       res.status(500).json({ success: false });
     }
@@ -283,17 +334,17 @@ async function startServer() {
     socket.emit('online-users', getOnlineUserIds());
 
     socket.on('dispatch', (action) => {
-      if (!action?.type || !action.payload) return;
+      if (!action?.type || !action.payload || accountActions.has(action.type)) return;
       dispatch(action).catch(err => console.error('Socket dispatch error:', err));
     });
 
-    socket.on('user-login', async (userId) => {
-      if (userId) {
+    socket.on('user-login', async (userId, token?: string) => {
+      if (typeof userId === 'string' && userId) {
+        if (token && (await findSessionUser(token))?.id !== userId) return;
         onlineSockets.set(socket.id, userId);
-        // Broadcast force-logout to all OTHER clients with same userId
-        socket.broadcast.emit('force-logout', userId);
+        if (token) socket.broadcast.emit('force-logout', userId);
         io.emit('online-users', getOnlineUserIds());
-        socket.emit('state-updated', await getDb());
+        socket.emit('state-updated', publicState(await getDb()));
       }
     });
 
@@ -313,7 +364,7 @@ async function startServer() {
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: { middlewareMode: true, fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/db.json', '**/*.workflows/**'] } },
       appType: 'spa',
     });
     app.use(vite.middlewares);

@@ -20,6 +20,7 @@ interface AdminDashboardProps {
   unreadCount: number;
   onAddUser: (deptId?: string) => void;
   onLogout: () => void;
+  onOpenWorkflows: () => void;
   onSettings: () => void;
   onlineUserIds?: string[];
 }
@@ -27,7 +28,7 @@ interface AdminDashboardProps {
 const AdminDashboard: React.FC<AdminDashboardProps> = ({ 
   users, tasks, departments, onAddDepartment, onUpdateDepartment, onDeleteDepartment, language, onSelectUser, onEditUser, 
   notifications, setNotifications, showNotifications, setShowNotifications, 
-  unreadCount, onAddUser, onLogout, onSettings, onlineUserIds = []
+  unreadCount, onAddUser, onLogout, onOpenWorkflows, onSettings, onlineUserIds = []
 }) => {
   const t = translations[language] || translations.vi;
   const [showMobileOrgChart, setShowMobileOrgChart] = useState(false);
@@ -287,6 +288,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
         
         <div className="flex items-center gap-4 md:gap-6 justify-between md:justify-end">
+           <button type="button" onClick={onOpenWorkflows} className="md:hidden rounded-xl bg-sky-100 px-3 py-2 text-xs font-bold text-sky-800">Quy trình làm việc</button>
            {selectedDeptId && (
              <button onClick={() => setSelectedDeptId(null)} className="md:hidden px-4 py-3 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-xl font-bold text-xs uppercase flex items-center gap-2">
                <i className="fas fa-arrow-left"></i> Quay lại
