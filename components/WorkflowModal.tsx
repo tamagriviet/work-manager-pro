@@ -55,6 +55,7 @@ export default function WorkflowModal({ canEdit, onClose }: Props) {
   const [downloading, setDownloading] = useState(false);
   const [reload, setReload] = useState(0);
   const closeButton = useRef<HTMLButtonElement>(null);
+  const openLargeButton = useRef<HTMLButtonElement>(null);
   const selected = workflows.find(workflow => workflow.id === selectedId);
   const image = preview?.id === selectedId ? preview : null;
 
@@ -98,6 +99,11 @@ export default function WorkflowModal({ canEdit, onClose }: Props) {
       if (url) URL.revokeObjectURL(url);
     };
   }, [selected]);
+
+  const closeLargeImage = () => {
+    setViewLarge(false);
+    requestAnimationFrame(() => openLargeButton.current?.focus());
+  };
 
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -176,11 +182,11 @@ export default function WorkflowModal({ canEdit, onClose }: Props) {
     <div className="fixed inset-0 z-[115] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm md:p-6" onKeyDown={event => {
       if (event.key === 'Escape') {
         event.stopPropagation();
-        if (viewLarge) setViewLarge(false);
+        if (viewLarge) closeLargeImage();
         else onClose();
       }
     }}>
-      <section role="dialog" aria-modal="true" aria-labelledby="workflow-heading" className="flex h-full w-full max-w-6xl flex-col overflow-hidden bg-white text-slate-800 shadow-2xl dark:bg-slate-900 dark:text-slate-100 md:h-[88vh] md:rounded-[2rem]">
+      <section role="dialog" aria-modal="true" aria-labelledby="workflow-heading" inert={viewLarge} aria-hidden={viewLarge || undefined} className="flex h-full w-full max-w-6xl flex-col overflow-hidden bg-white text-slate-800 shadow-2xl dark:bg-slate-900 dark:text-slate-100 md:h-[88vh] md:rounded-[2rem]">
         <header className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 px-4 pb-4 dark:border-slate-800 md:px-7" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 16px)' }}>
           <h2 id="workflow-heading" className="text-lg font-black uppercase tracking-tight md:text-2xl">Quy trình làm việc</h2>
           <button ref={closeButton} type="button" onClick={onClose} className={button} aria-label="Đóng"><i className="fas fa-times" /></button>
@@ -228,7 +234,7 @@ export default function WorkflowModal({ canEdit, onClose }: Props) {
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                   <h3 className="min-w-0 break-words text-base font-bold md:text-xl">{selected.title}</h3>
                   <div className="flex flex-wrap gap-2">
-                    <button type="button" className={button} disabled={!image} onClick={() => setViewLarge(true)}>Xem ảnh lớn</button>
+                    <button ref={openLargeButton} type="button" className={button} disabled={!image} onClick={() => setViewLarge(true)}>Xem ảnh lớn</button>
                     <button type="button" className={button} disabled={!image || downloading} onClick={download}>Tải xuống</button>
                     {canEdit && <>
                       <button type="button" className={button} disabled={busy} onClick={() => { setDraft({ id: selected.id, title: selected.title }); setError(''); }}>Sửa</button>
@@ -250,24 +256,27 @@ export default function WorkflowModal({ canEdit, onClose }: Props) {
         </div>
       </section>
       {viewLarge && image && selected && (
-        <div role="dialog" aria-modal="true" aria-label={selected.title} className="fixed inset-0 z-[120] flex flex-col bg-slate-950 text-white">
+        <div role="dialog" aria-modal="true" aria-label={selected.title} className="fixed inset-0 z-[120] overflow-hidden bg-slate-950 text-white">
           <TransformWrapper minScale={1} maxScale={6} centerOnInit>
-            {({ zoomIn, zoomOut, resetTransform }) => (
-              <>
-                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 px-4 pb-3" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 12px)' }}>
-                  <button type="button" className={button + ' dark:bg-slate-900 hover:text-slate-900'} onClick={() => zoomOut()} aria-label="Thu nhỏ">−</button>
-                  <button type="button" className={button + ' dark:bg-slate-900 hover:text-slate-900'} onClick={() => zoomIn()} aria-label="Phóng to">+</button>
-                  <button type="button" className={button + ' dark:bg-slate-900 hover:text-slate-900'} onClick={() => resetTransform()}>Vừa màn hình</button>
-                  <button autoFocus type="button" className={button + ' dark:bg-slate-900 hover:text-slate-900'} onClick={() => setViewLarge(false)}>Đóng ảnh</button>
-                </div>
-                <div className="min-h-0 flex-1">
-                  <TransformComponent wrapperStyle={{ width: '100%', height: '100%' }} contentStyle={{ width: '100%', height: '100%' }}>
-                    <img src={image.url} alt={selected.title} draggable={false} className="h-full w-full object-contain" />
-                  </TransformComponent>
-                </div>
-              </>
-            )}
+            <TransformComponent wrapperStyle={{ width: '100%', height: '100%' }} contentStyle={{ width: '100%', height: '100%' }}>
+              <img src={image.url} alt={selected.title} draggable={false} className="h-full w-full object-contain" />
+            </TransformComponent>
           </TransformWrapper>
+          <button
+            autoFocus
+            type="button"
+            aria-label="Đóng ảnh lớn"
+            onClick={closeLargeImage}
+            className="absolute z-10 flex h-11 w-11 items-center justify-center rounded-full border border-white/40 bg-slate-950/90 text-3xl leading-none text-white shadow-lg hover:bg-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            style={{
+              top: window.electronAPI
+                ? 'calc(max(env(titlebar-area-height, 32px), 32px) + 12px)'
+                : 'calc(env(safe-area-inset-top, 0px) + 12px)',
+              right: 'calc(env(safe-area-inset-right, 0px) + 12px)'
+            }}
+          >
+            <span aria-hidden="true">×</span>
+          </button>
         </div>
       )}
     </div>
