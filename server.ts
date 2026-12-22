@@ -111,7 +111,7 @@ async function startServer() {
   });
 
   app.use(cors());
-  app.use('/api/workflows', workflowRoutes(DB_FILE + '.workflows', workflowCollection, req => findSessionUser(getToken(req))));
+  app.use('/api/workflows', workflowRoutes(DB_FILE + '.workflows', workflowCollection, req => findSessionUser(getToken(req)), () => io.emit('workflows-updated')));
   app.use(express.json());
 
   // --- API Routes ---

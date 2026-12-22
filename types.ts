@@ -108,6 +108,7 @@ export interface Workflow {
   id: string;
   title: string;
   updatedAt: string;
+  imageRevision?: string;
 }
 
 export const canManageWorkflows = (role: UserRole) =>

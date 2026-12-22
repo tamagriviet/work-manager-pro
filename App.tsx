@@ -6,6 +6,7 @@ import Login from './components/Login';
 import Setup from './components/Setup';
 import HistoryModal from './components/HistoryModal';
 import WorkflowModal from './components/WorkflowModal';
+import { useWorkflowLibrary } from './services/workflowService';
 import ExportModal from './components/ExportModal';
 import SettingsModal from './components/SettingsModal';
 import ManageCompaniesModal from './components/ManageCompaniesModal';
@@ -22,6 +23,7 @@ import { isSoundEnabled, setSoundEnabled } from './services/soundService';
 
 const App: React.FC = () => {
   const [state, setState] = useState<AppState | null>(null);
+  const workflowLibrary = useWorkflowLibrary(state?.currentUser.id);
   const isRemoteUpdateRef = React.useRef(false);
   const [modals, setModals] = useState({
     history: false,
@@ -538,9 +540,12 @@ const App: React.FC = () => {
 
   const hasNoCompanies = !state.currentUser.companies || state.currentUser.companies.length === 0;
   
-  const openWorkflows = () => setModals(previous => ({ ...previous, workflows: true }));
+  const openWorkflows = () => {
+    workflowLibrary.refresh();
+    setModals(previous => ({ ...previous, workflows: true }));
+  };
   const workflows = modals.workflows && (
-    <WorkflowModal canEdit={canManageWorkflows(state.currentUser.role)} onClose={() => setModals(previous => ({ ...previous, workflows: false }))} />
+    <WorkflowModal library={workflowLibrary} canEdit={canManageWorkflows(state.currentUser.role)} onClose={() => setModals(previous => ({ ...previous, workflows: false }))} />
   );
 
   if (!isRootAdmin && hasNoCompanies) {

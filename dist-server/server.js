@@ -30,10 +30,10 @@ function readImage(value) {
   if (format.startsWith("52494646") && format.slice(16) === "57454250") return { image: value, mime: "image/webp" };
   throw new Error("Vui l\xF2ng ch\u1ECDn \u1EA3nh PNG, JPEG, GIF ho\u1EB7c WebP.");
 }
-function workflowRoutes(directory, collection, findUser) {
+function workflowRoutes(directory, collection, findUser, onChanged) {
   const router = Router();
   const fileFor = (id) => path.join(directory, id + ".json");
-  const details = ({ id, title, updatedAt }) => ({ id, title, updatedAt });
+  const details = ({ id, title, updatedAt, imageRevision }) => ({ id, title, updatedAt, imageRevision });
   const readLocal = (id) => {
     try {
       return JSON.parse(fs.readFileSync(fileFor(id), "utf8"));
@@ -84,6 +84,10 @@ function workflowRoutes(directory, collection, findUser) {
       res.status(404).json({ message: "Kh\xF4ng t\xECm th\u1EA5y quy tr\xECnh." });
       return;
     }
+    if (req.query.revision !== void 0 && req.query.revision !== (workflow.imageRevision ?? workflow.updatedAt)) {
+      res.status(409).json({ message: "\u1EA2nh quy tr\xECnh v\u1EEBa thay \u0111\u1ED5i. Vui l\xF2ng th\u1EED l\u1EA1i." });
+      return;
+    }
     res.set("X-Content-Type-Options", "nosniff");
     res.type(workflow.mime).send(Buffer.from(workflow.image, "base64"));
   });
@@ -100,9 +104,10 @@ function workflowRoutes(directory, collection, findUser) {
       res.status(400).json({ message: error.message });
       return;
     }
-    const workflow = { ...changes, id: randomUUID(), updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
+    const workflow = { ...changes, id: randomUUID(), imageRevision: randomUUID(), updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
     if (collection) await collection.insertOne(workflow);
     else saveLocal(workflow);
+    onChanged();
     res.status(201).json(details(workflow));
   });
   router.put("/:id", async (req, res) => {
@@ -114,7 +119,7 @@ function workflowRoutes(directory, collection, findUser) {
       return;
     }
     const { id } = req.params;
-    const update = { ...changes, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
+    const update = { ...changes, ...changes.image ? { imageRevision: randomUUID() } : {}, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
     let workflow;
     if (collection) {
       workflow = await collection.findOneAndUpdate({ id }, { $set: update }, { returnDocument: "after" });
@@ -129,12 +134,14 @@ function workflowRoutes(directory, collection, findUser) {
       res.status(404).json({ message: "Kh\xF4ng t\xECm th\u1EA5y quy tr\xECnh." });
       return;
     }
+    onChanged();
     res.json(details(workflow));
   });
   router.delete("/:id", async (req, res) => {
     const { id } = req.params;
     if (collection) await collection.deleteOne({ id });
     else fs.rmSync(fileFor(id), { force: true });
+    onChanged();
     res.sendStatus(204);
   });
   router.use((error, _req, res, _next) => {
@@ -263,7 +270,7 @@ async function startServer() {
     users: db.users.map(({ password, ...user }) => user)
   });
   app.use(cors());
-  app.use("/api/workflows", workflowRoutes(DB_FILE + ".workflows", workflowCollection, (req) => findSessionUser(getToken(req))));
+  app.use("/api/workflows", workflowRoutes(DB_FILE + ".workflows", workflowCollection, (req) => findSessionUser(getToken(req)), () => io.emit("workflows-updated")));
   app.use(express.json());
   app.get("/api/settings", async (req, res) => {
     const db = await getDb();

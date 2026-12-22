@@ -97,13 +97,32 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ language, theme: initialT
   ];
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md animate-in fade-in duration-300">
-      <div className="bg-white dark:bg-slate-900 w-full max-w-md rounded-[2.5rem] shadow-2xl border border-slate-100 dark:border-slate-800 overflow-hidden transform animate-in zoom-in-95 duration-200">
+    <div
+      className="bg-slate-900/60 px-2 backdrop-blur-md animate-in fade-in duration-300 sm:px-4"
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 100,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        overflow: 'hidden',
+        boxSizing: 'border-box',
+        paddingTop: window.electronAPI
+          ? 'calc(max(env(titlebar-area-height, 32px), 32px) + 8px)'
+          : 'calc(env(safe-area-inset-top, 0px) + 8px)',
+        paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 8px)'
+      }}
+    >
+      <div
+        className="rounded-2xl border border-slate-100 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900 sm:rounded-[2.5rem]"
+        style={{ display: 'flex', flexDirection: 'column', minHeight: 0, maxHeight: '100%', width: '100%', maxWidth: '28rem', overflow: 'hidden' }}
+      >
         <header 
-          className="px-8 pb-8 md:p-8 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900"
-          style={{ paddingTop: 'calc(env(safe-area-inset-top) + 32px)' }}
+          className="border-b border-slate-100 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900 sm:px-6"
+          style={{ flexShrink: 0 }}
         >
-          <div className="flex justify-between items-center mb-6">
+          <div className="flex justify-between items-center mb-2 sm:mb-3">
             <h2 className="text-2xl font-black text-slate-800 dark:text-white uppercase tracking-tight">{t.settings}</h2>
             <button onClick={handleCancel} className="text-slate-300 hover:text-rose-500 transition-colors">
               <i className="fas fa-times text-xl"></i>
@@ -134,7 +153,10 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ language, theme: initialT
           </div>
         </header>
 
-        <div className="p-8 space-y-8 bg-white dark:bg-slate-900 min-h-[480px]">
+        <div
+          className="space-y-6 bg-white px-4 py-4 dark:bg-slate-900 sm:px-6 sm:py-5"
+          style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain' }}
+        >
           {activeTab === 'GENERAL' ? (
             <>
               <div className="space-y-4">
@@ -341,16 +363,16 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ language, theme: initialT
           )}
         </div>
 
-        <footer className="p-8 bg-slate-50 dark:bg-slate-950/50 flex gap-4">
+        <footer className="flex gap-3 border-t border-slate-100 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-950/50 sm:px-6" style={{ flexShrink: 0 }}>
            <button 
              onClick={handleCancel} 
-             className="flex-1 py-4 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-slate-100 dark:hover:bg-slate-700 transition-all"
+             className="flex-1 py-3 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-slate-100 dark:hover:bg-slate-700 transition-all"
            >
              {t.cancel}
            </button>
            <button 
              onClick={handleSave} 
-             className="flex-1 py-4 bg-slate-900 dark:bg-blue-600 text-white rounded-2xl font-black text-[10px] uppercase tracking-widest shadow-xl hover:opacity-90 transition-all active:scale-95"
+             className="flex-1 py-3 bg-slate-900 dark:bg-blue-600 text-white rounded-2xl font-black text-[10px] uppercase tracking-widest shadow-xl hover:opacity-90 transition-all active:scale-95"
            >
              {activeTab === 'GENERAL' || activeTab === 'INTERFACE' ? t.save : "THAY ĐỔI"}
            </button>

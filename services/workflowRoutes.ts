@@ -26,11 +26,12 @@ function readImage(value: unknown): WorkflowImage {
 export function workflowRoutes(
   directory: string,
   collection: Collection<StoredWorkflow> | undefined,
-  findUser: (req: Request) => Promise<User | undefined>
+  findUser: (req: Request) => Promise<User | undefined>,
+  onChanged: () => void
 ) {
   const router = Router();
   const fileFor = (id: string) => path.join(directory, id + '.json');
-  const details = ({ id, title, updatedAt }: Workflow): Workflow => ({ id, title, updatedAt });
+  const details = ({ id, title, updatedAt, imageRevision }: Workflow): Workflow => ({ id, title, updatedAt, imageRevision });
 
   const readLocal = (id: string): StoredWorkflow | null => {
     try {
@@ -91,6 +92,10 @@ export function workflowRoutes(
       res.status(404).json({ message: 'Không tìm thấy quy trình.' });
       return;
     }
+    if (req.query.revision !== undefined && req.query.revision !== (workflow.imageRevision ?? workflow.updatedAt)) {
+      res.status(409).json({ message: 'Ảnh quy trình vừa thay đổi. Vui lòng thử lại.' });
+      return;
+    }
     res.set('X-Content-Type-Options', 'nosniff');
     res.type(workflow.mime).send(Buffer.from(workflow.image, 'base64'));
   });
@@ -109,9 +114,10 @@ export function workflowRoutes(
       res.status(400).json({ message: (error as Error).message });
       return;
     }
-    const workflow = { ...changes, id: randomUUID(), updatedAt: new Date().toISOString() } as StoredWorkflow;
+    const workflow = { ...changes, id: randomUUID(), imageRevision: randomUUID(), updatedAt: new Date().toISOString() } as StoredWorkflow;
     if (collection) await collection.insertOne(workflow);
     else saveLocal(workflow);
+    onChanged();
     res.status(201).json(details(workflow));
   });
 
@@ -124,7 +130,7 @@ export function workflowRoutes(
       return;
     }
     const { id } = req.params;
-    const update = { ...changes, updatedAt: new Date().toISOString() };
+    const update = { ...changes, ...(changes.image ? { imageRevision: randomUUID() } : {}), updatedAt: new Date().toISOString() };
     let workflow;
     if (collection) {
       workflow = await collection.findOneAndUpdate({ id }, { $set: update }, { returnDocument: 'after' });
@@ -139,6 +145,7 @@ export function workflowRoutes(
       res.status(404).json({ message: 'Không tìm thấy quy trình.' });
       return;
     }
+    onChanged();
     res.json(details(workflow));
   });
 
@@ -146,6 +153,7 @@ export function workflowRoutes(
     const { id } = req.params;
     if (collection) await collection.deleteOne({ id });
     else fs.rmSync(fileFor(id), { force: true });
+    onChanged();
     res.sendStatus(204);
   });
 

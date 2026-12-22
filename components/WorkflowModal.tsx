@@ -2,10 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { TransformComponent, TransformWrapper } from 'react-zoom-pan-pinch';
 import { MAX_WORKFLOW_IMAGE_BYTES, type Workflow } from '../types';
-import { getServerUrl } from '../services/configService';
-import { getSessionHeaders } from '../services/storageService';
+import { requestWorkflow, type useWorkflowLibrary } from '../services/workflowService';
 
 interface Props {
+  library: ReturnType<typeof useWorkflowLibrary>;
   canEdit: boolean;
   onClose: () => void;
 }
@@ -21,18 +21,6 @@ const field = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text
 const imageTypes = 'image/png,image/jpeg,image/gif,image/webp';
 const fileExtensions: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' };
 
-async function requestWorkflow(route = '', options: RequestInit = {}) {
-  const res = await fetch(getServerUrl() + '/api/workflows' + route, {
-    ...options,
-    headers: { ...getSessionHeaders(), ...options.headers }
-  });
-  if (!res.ok) {
-    const error = await res.json().catch(() => null);
-    throw new Error(error?.message || 'Không thể kết nối đến thư viện quy trình.');
-  }
-  return res;
-}
-
 function readBase64(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -42,18 +30,16 @@ function readBase64(file: Blob): Promise<string> {
   });
 }
 
-export default function WorkflowModal({ canEdit, onClose }: Props) {
-  const [workflows, setWorkflows] = useState<Workflow[]>([]);
+export default function WorkflowModal({ library, canEdit, onClose }: Props) {
+  const { workflows, setWorkflows, error: libraryError, loading, refresh, getImage } = library;
   const [selectedId, setSelectedId] = useState('');
   const [draft, setDraft] = useState<Draft | null>(null);
   const [viewLarge, setViewLarge] = useState(false);
   const [preview, setPreview] = useState<{ id: string; url: string; blob: Blob } | null>(null);
   const [error, setError] = useState('');
   const [previewError, setPreviewError] = useState('');
-  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [downloading, setDownloading] = useState(false);
-  const [reload, setReload] = useState(0);
   const closeButton = useRef<HTMLButtonElement>(null);
   const openLargeButton = useRef<HTMLButtonElement>(null);
   const selected = workflows.find(workflow => workflow.id === selectedId);
@@ -66,39 +52,28 @@ export default function WorkflowModal({ canEdit, onClose }: Props) {
   }, []);
 
   useEffect(() => {
-    const controller = new AbortController();
-    requestWorkflow('', { signal: controller.signal })
-      .then(res => res.json())
-      .then((items: Workflow[]) => {
-        if (!Array.isArray(items)) throw new Error('Máy chủ chưa hỗ trợ Quy trình làm việc.');
-        if (controller.signal.aborted) return;
-        setWorkflows(items);
-        setSelectedId(previous => items.some(item => item.id === previous) ? previous : items[0]?.id ?? '');
-      })
-      .catch(err => { if (!controller.signal.aborted) setError(err.message); })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    return () => controller.abort();
-  }, [reload]);
+    setSelectedId(previous => workflows.some(item => item.id === previous) ? previous : workflows[0]?.id ?? '');
+  }, [workflows]);
 
   useEffect(() => {
-    setPreview(null);
     setPreviewError('');
-    if (!selected) return;
-    const controller = new AbortController();
-    let url: string | undefined;
-    requestWorkflow('/' + selected.id + '/image', { signal: controller.signal })
-      .then(res => res.blob())
+    if (!selected || !getImage) {
+      setPreview(null);
+      return;
+    }
+
+    let active = true;
+    getImage(selected)
       .then(blob => {
-        if (controller.signal.aborted) return;
-        url = URL.createObjectURL(blob);
-        setPreview({ id: selected.id, url, blob });
+        if (active) setPreview({ id: selected.id, url: URL.createObjectURL(blob), blob });
       })
-      .catch(err => { if (!controller.signal.aborted) setPreviewError(err.message); });
-    return () => {
-      controller.abort();
-      if (url) URL.revokeObjectURL(url);
-    };
-  }, [selected]);
+      .catch(err => { if (active) setPreviewError(err.message); });
+    return () => { active = false; };
+  }, [selected, getImage]);
+
+  useEffect(() => () => {
+    if (preview) URL.revokeObjectURL(preview.url);
+  }, [preview]);
 
   const closeLargeImage = () => {
     setViewLarge(false);
@@ -191,7 +166,7 @@ export default function WorkflowModal({ canEdit, onClose }: Props) {
           <h2 id="workflow-heading" className="text-lg font-black uppercase tracking-tight md:text-2xl">Quy trình làm việc</h2>
           <button ref={closeButton} type="button" onClick={onClose} className={button} aria-label="Đóng"><i className="fas fa-times" /></button>
         </header>
-        {error && <p role="alert" className="bg-red-50 px-4 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-200">{error}</p>}
+        {(error || libraryError) && <p role="alert" className="bg-red-50 px-4 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-200">{error || libraryError}</p>}
         <div className="grid min-h-0 flex-1 grid-cols-4">
           <aside className="min-w-0 overflow-y-auto border-r border-slate-200 bg-slate-50 p-2 dark:border-slate-800 dark:bg-slate-950 md:p-4">
             {canEdit && <button type="button" disabled={busy} className={button + ' mb-3 w-full'} onClick={() => { setDraft({ title: '' }); setError(''); }}>Thêm quy trình</button>}
@@ -247,8 +222,8 @@ export default function WorkflowModal({ canEdit, onClose }: Props) {
                     : <p className="p-4 text-center text-sm text-slate-500" role="status">{previewError || 'Đang tải ảnh…'}</p>}
                 </div>
               </>
-            ) : error ? (
-              <button type="button" className={button + ' self-start'} onClick={() => { setError(''); setLoading(true); setReload(value => value + 1); }}>Thử lại</button>
+            ) : libraryError ? (
+              <button type="button" className={button + ' self-start'} onClick={refresh}>Thử lại</button>
             ) : (
               <p className="text-sm text-slate-500 dark:text-slate-400">Chưa có quy trình làm việc.</p>
             )}
