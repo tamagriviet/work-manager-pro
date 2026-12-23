@@ -412,11 +412,14 @@ const App: React.FC = () => {
     });
 
     return mappedTasks.sort((a, b) => {
+      const completionOrder = Number(a.status === TaskStatus.DONE) - Number(b.status === TaskStatus.DONE);
+      if (completionOrder) return completionOrder;
+
       if (currentView === 'TEAM') {
         const highlighted = Number(highlightedTeamTaskIds.has(b.id)) - Number(highlightedTeamTaskIds.has(a.id));
         if (highlighted) return highlighted;
       }
-      // Ưu tiên cao nhất: Công việc gấp (isPriority) luôn lên đầu
+      // Việc gấp được ưu tiên trong cùng nhóm hoàn thành.
       if (a.isPriority && !b.isPriority) return -1;
       if (!a.isPriority && b.isPriority) return 1;
 

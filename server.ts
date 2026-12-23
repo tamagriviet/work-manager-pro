@@ -125,7 +125,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/login', async (req, res) => {
+  app.post(['/api/login', '/api/session/recover'], async (req, res) => {
     const { email, password, createSession } = req.body ?? {};
     if (typeof email !== 'string' || typeof password !== 'string' || !password) {
       return res.status(401).json({ success: false, message: 'Thông tin đăng nhập không chính xác' });
@@ -140,8 +140,12 @@ async function startServer() {
     
     if (user) {
       let token: string | undefined;
-      if (createSession === true) {
+      const recovering = req.path === '/api/session/recover';
+      if (recovering || createSession === true) {
         const previous = userTokens.get(user.id);
+        if (recovering && previous) {
+          return res.status(409).json({ success: false, message: 'Tài khoản đã có phiên đăng nhập khác.' });
+        }
         if (previous) revokeToken(previous);
         token = randomBytes(32).toString('hex');
         sessions.set(token, user.id);

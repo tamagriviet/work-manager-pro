@@ -1,17 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getServerUrl } from './configService';
 import { initSocket } from './socketService';
-import { getSessionHeaders } from './storageService';
+import { fetchWithSession } from './storageService';
 import type { Workflow } from '../types';
 
 const cacheName = 'work-manager-workflow-images-v1';
 const revisionOf = (workflow: Workflow) => workflow.imageRevision ?? workflow.updatedAt;
 
 export async function requestWorkflow(route = '', options: RequestInit = {}) {
-  const res = await fetch(getServerUrl() + '/api/workflows' + route, {
-    ...options,
-    headers: { ...getSessionHeaders(), ...options.headers }
-  });
+  const res = await fetchWithSession(getServerUrl() + '/api/workflows' + route, options);
   if (!res.ok) {
     const error = await res.json().catch(() => null);
     throw new Error(error?.message || 'Không thể kết nối đến thư viện quy trình.');

@@ -280,7 +280,7 @@ async function startServer() {
       appLogo: settings.appLogo || "/icon.png"
     });
   });
-  app.post("/api/login", async (req, res) => {
+  app.post(["/api/login", "/api/session/recover"], async (req, res) => {
     const { email, password, createSession } = req.body ?? {};
     if (typeof email !== "string" || typeof password !== "string" || !password) {
       return res.status(401).json({ success: false, message: "Th\xF4ng tin \u0111\u0103ng nh\u1EADp kh\xF4ng ch\xEDnh x\xE1c" });
@@ -294,8 +294,12 @@ async function startServer() {
     const user = matchingUsers.length === 1 && matchingUsers[0].password === password ? matchingUsers[0] : void 0;
     if (user) {
       let token;
-      if (createSession === true) {
+      const recovering = req.path === "/api/session/recover";
+      if (recovering || createSession === true) {
         const previous = userTokens.get(user.id);
+        if (recovering && previous) {
+          return res.status(409).json({ success: false, message: "T\xE0i kho\u1EA3n \u0111\xE3 c\xF3 phi\xEAn \u0111\u0103ng nh\u1EADp kh\xE1c." });
+        }
         if (previous) revokeToken(previous);
         token = randomBytes(32).toString("hex");
         sessions.set(token, user.id);
